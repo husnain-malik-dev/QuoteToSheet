@@ -41,4 +41,8 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 
-.AGENTS.md
+# local-only notes for AI coding agents
+AGENTS.md
+
+# local test files
+testing/
