@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QuoteSnap
 
-## Getting Started
+Turn supplier quotations from photos and PDFs into clean, checked spreadsheet data.
 
-First, run the development server:
+Small businesses, such as an electrical shop in Lahore, receive quotations from suppliers as PDFs or WhatsApp photos, and someone retypes every line into Excel. QuoteSnap reads the document with Google Gemini, extracts the supplier, line items and totals into a fixed structure, **checks that the numbers add up**, lets the user fix anything, and exports to Excel or CSV.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+![QuoteSnap reviewing a supplier quotation](docs/screenshot.png)
+
+## Features
+
+- **Photos and PDFs:** JPG, PNG, WebP or PDF, by file picker, drag and drop, or paste.
+- **Structured extraction:** Gemini returns JSON that must match a [zod](https://zod.dev) schema. Output that doesn't match is rejected and retried once, never shown as-is.
+- **Arithmetic checks:** quantity × unit price, line items against the subtotal, and subtotal + tax + shipping − discount against the total. Mismatches are highlighted with an explanation, so a supplier's own mistakes are caught too.
+- **Review before export:** an editable table next to the original document, with totals rechecked as you type.
+- **Excel and CSV export:** generated in the browser. CSV output is protected against formula injection.
+- **Honest about uncertainty:** values that can't be read come back empty instead of guessed.
+
+## How it works
+
+```
+Browser                                Next.js server                    Gemini
+───────                                ──────────────                    ──────
+upload ──── POST /api/extract ───────▶ check size, detect type from
+                                       file bytes (not the name)
+                                       send document + prompt +  ──────▶ structured JSON
+                                       JSON schema
+                                       validate with zod, normalise ◀───
+editable quote ◀── { quote } ──────────
+validate on every edit (pure function)
+export CSV / XLSX in the browser
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Path                       | Responsibility                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/quote/schema.ts`      | The quotation's shape, defined once. Produces the JSON Schema sent to Gemini, checks the response, and provides the TypeScript types. |
+| `lib/gemini.ts`            | Server-only Gemini client: prompt, timeout, one retry, and translation of errors into error types.                                    |
+| `lib/quote/validate.ts`    | Pure arithmetic and completeness checks, shared by the UI and the tests.                                                              |
+| `lib/quote/export.ts`      | CSV and Excel export.                                                                                                                 |
+| `app/api/extract/route.ts` | Upload checks and a consistent `{ error: { code, message } }` response format.                                                        |
+| `components/quote/*`       | Upload, preview, editor, issue list and export UI.                                                                                    |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The API key stays on the server: `lib/env.ts` and `lib/gemini.ts` import `server-only`, so including them in browser code fails the build.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Getting started
 
-## Learn More
+Requirements: Node.js 22+ and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+cp .env.example .env.local   # then add your GEMINI_API_KEY
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open http://localhost:3000 and click **Try a sample quotation**.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Variable         | Required | Default                    |
+| ---------------- | -------- | -------------------------- |
+| `GEMINI_API_KEY` | yes      |                            |
+| `GEMINI_MODEL`   | no       | `gemini-flash-lite-latest` |
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command                              | Purpose                                    |
+| ------------------------------------ | ------------------------------------------ |
+| `npm run dev`                        | Development server                         |
+| `npm run build` / `npm start`        | Production build and server                |
+| `npm test`                           | Unit and API tests (Vitest, Gemini mocked) |
+| `npm run lint` / `npm run typecheck` | ESLint and TypeScript strict mode          |
+| `npm run format`                     | Prettier                                   |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+CI runs all of these on every push (`.github/workflows/ci.yml`).
+
+## Tech stack
+
+Next.js 16 (App Router) · TypeScript (strict) · Tailwind CSS 4 · shadcn/ui · Google Gen AI SDK · zod · ExcelJS · Vitest
+
+## Roadmap
+
+- Compare quotations from several suppliers and highlight the cheapest supplier for each item
+- Save quotes and their history (Postgres + Prisma)
+- Accounts and per-user rate limiting
+
+## Notes
+
+The sample quotation in `public/samples` is generated and the businesses in it are fictional. AI extraction can misread documents, which is why every result goes through the review step.
