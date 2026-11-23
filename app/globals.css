@@ -151,10 +151,37 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  /* Loading placeholder: a soft highlight sweeping left to right. */
+  .skeleton-shimmer {
+    background-color: var(--muted);
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in oklch, var(--foreground) 7%, transparent) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: skeleton-shimmer 1.6s ease-in-out infinite;
+  }
 }
 
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/*
+ * Reduced motion: stop decorative animation. Loading indicators are exempt
+ * (data-motion="essential"): a frozen spinner looks like a stuck app, and a
+ * slow, steady sweep is not the kind of motion this setting guards against.
+ */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not([data-motion="essential"]),
   *::before,
   *::after {
     /* Run once and stop: an infinite animation at 0.01ms would strobe. */

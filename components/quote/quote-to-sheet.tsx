@@ -226,6 +226,7 @@ function ExtractingPlaceholder() {
       >
         <Loader2
           className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground"
+          data-motion="essential"
           aria-hidden
         />
         <p>
