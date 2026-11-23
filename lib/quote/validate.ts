@@ -125,7 +125,13 @@ export function validateQuotation(quote: Quotation): Issue[] {
         field: `lineItems.${i}.description`,
         message: `${row}: description is missing.`,
       });
-    if (item.quantity === null)
+    // Quantity only matters when it is needed to price the line: a unit price
+    // without a line total. Handwritten quotes often list prices only.
+    if (
+      item.quantity === null &&
+      item.unitPrice !== null &&
+      item.lineTotal === null
+    )
       issues.push({
         field: `lineItems.${i}.quantity`,
         message: `${row}: quantity is missing.`,
@@ -133,7 +139,7 @@ export function validateQuotation(quote: Quotation): Issue[] {
     if (item.unitPrice === null && item.lineTotal === null)
       issues.push({
         field: `lineItems.${i}.unitPrice`,
-        message: `${row}: unit price is missing.`,
+        message: `${row}: price is missing.`,
       });
 
     if (
@@ -171,17 +177,33 @@ export function validateQuotation(quote: Quotation): Issue[] {
         field: "total",
         message: `Line items, charges and tax add up to ${fmt(expectedTotal)}, but the total is ${fmt(quote.total)}.`,
       });
-  } else if (
-    quote.subtotal !== null &&
-    !matchesAny(
-      quote.total,
-      acceptableTotalsFromSubtotal(quote.subtotal, quote),
+  } else if (quote.subtotal !== null) {
+    if (
+      !matchesAny(
+        quote.total,
+        acceptableTotalsFromSubtotal(quote.subtotal, quote),
+      )
     )
-  ) {
-    issues.push({
-      field: "total",
-      message: `The subtotal, charges and tax don't add up to the total of ${fmt(quote.total)}.`,
-    });
+      issues.push({
+        field: "total",
+        message: `The subtotal, charges and tax don't add up to the total of ${fmt(quote.total)}.`,
+      });
+  } else {
+    // Some lines have no price (already reported above). Still check the
+    // priced lines, so a wrong total isn't hidden behind one unpriced line.
+    const known = quote.lineItems
+      .map(effectiveLineTotal)
+      .filter((t): t is number => t !== null);
+    if (known.length > 0) {
+      const { shipping, tax, discount } = charges(quote);
+      const pricedSum = round2(known.reduce((sum, t) => sum + t, 0));
+      const expected = round2(pricedSum + shipping + tax - discount);
+      if (differs(expected, quote.total))
+        issues.push({
+          field: "total",
+          message: `Priced lines, charges and tax add up to ${fmt(expected)}, but the total is ${fmt(quote.total)}.`,
+        });
+    }
   }
 
   return issues;

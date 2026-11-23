@@ -6,7 +6,8 @@ import {
   type ExtractionErrorKind,
 } from "@/lib/gemini";
 
-export const maxDuration = 60;
+// Hard documents may be read twice (fast model, then accurate model).
+export const maxDuration = 120;
 
 /** Allowance for multipart boundaries and headers on top of the file itself. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;

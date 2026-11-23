@@ -208,19 +208,36 @@ export function QuoteSnap() {
   );
 }
 
+/** After this long, explain that hard documents get a second, slower reading. */
+const SLOW_NOTICE_MS = 8_000;
+
 function ExtractingPlaceholder() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div className="flex flex-col gap-4">
-      <p
+      <div
         role="status"
-        className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm"
+        className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm"
       >
         <Loader2
-          className="size-4 animate-spin text-muted-foreground"
+          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground"
           aria-hidden
         />
-        Reading document…
-      </p>
+        <p>
+          {slow ? "Still reading…" : "Reading document…"}
+          {slow && (
+            <span className="block text-muted-foreground">
+              Handwritten or unclear documents are double-checked with a more
+              accurate model. This can take up to a minute.
+            </span>
+          )}
+        </p>
+      </div>
       <div className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10">
         <Skeleton className="h-4 w-24" />
         <div className="grid gap-4 sm:grid-cols-2">

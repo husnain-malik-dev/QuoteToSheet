@@ -141,7 +141,12 @@ describe("validateQuotation", () => {
       total: null,
       supplier: { ...sampleQuotation().supplier, name: null },
     });
-    quote.lineItems[0] = { ...quote.lineItems[0]!, quantity: null };
+    quote.lineItems[0] = {
+      ...quote.lineItems[0]!,
+      quantity: null,
+      lineTotal: null,
+    };
+    // A unit price without quantity or total can't be priced.
     expect(fields(validateQuotation(quote))).toEqual(
       expect.arrayContaining([
         "supplier.name",
@@ -149,6 +154,48 @@ describe("validateQuotation", () => {
         "total",
       ]),
     );
+  });
+
+  describe("handwritten quotes", () => {
+    // Prices only, no quantities; one model written without a price.
+    const handwritten = () =>
+      sampleQuotation({
+        subtotal: null,
+        discount: null,
+        shipping: null,
+        total: 65000,
+        lineItems: [
+          { description: "R5 7500F", price: null },
+          { description: "i5 14400F", price: 50000 },
+          { description: "M.2 1TB SSD", price: 15000 },
+        ].map(({ description, price }) => ({
+          sku: null,
+          description,
+          details: null,
+          quantity: null,
+          unit: null,
+          unitPrice: null,
+          lineTotal: price,
+        })),
+      });
+
+    it("does not ask for quantities when line totals are written", () => {
+      const issues = fields(validateQuotation(handwritten()));
+      expect(issues).not.toContain("lineItems.1.quantity");
+      expect(issues).not.toContain("lineItems.2.quantity");
+    });
+
+    it("reports only the line that has no price", () => {
+      expect(fields(validateQuotation(handwritten()))).toEqual([
+        "lineItems.0.unitPrice",
+      ]);
+    });
+
+    it("checks the total against priced lines when some are unpriced", () => {
+      const issues = validateQuotation({ ...handwritten(), total: 70000 });
+      expect(fields(issues)).toContain("total");
+      expect(issues.at(-1)?.message).toContain("Priced lines");
+    });
   });
 
   it("reports an empty list of line items", () => {
