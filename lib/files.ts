@@ -1,6 +1,10 @@
 /** Upload rules shared by the browser (for quick feedback) and the server (for enforcement). */
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Vercel rejects request bodies over 4.5 MB, so uploads stay safely below it. */
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+
+/** Photos may be larger: the browser shrinks them below MAX_FILE_BYTES before upload. */
+export const MAX_PHOTO_BYTES = 30 * 1024 * 1024;
 
 export const SUPPORTED_MIME_TYPES = [
   "image/jpeg",

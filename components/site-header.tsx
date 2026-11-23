@@ -12,10 +12,10 @@ export function SiteHeader() {
           <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <ScanText className="size-4" aria-hidden />
           </span>
-          QuoteSnap
+          Quote to Sheet
         </Link>
         <span className="hidden text-sm text-muted-foreground sm:block">
-          Supplier quotations to spreadsheets
+          Supplier quotations to checked spreadsheets
         </span>
       </div>
     </header>

@@ -34,7 +34,7 @@ export function UploadPanel({
           Turn supplier quotations into spreadsheets
         </h1>
         <p className="mx-auto max-w-xl text-pretty text-muted-foreground">
-          Upload a photo or PDF of a quotation. QuoteSnap reads the line items
+          Upload a photo or PDF of a quotation. Quote to Sheet reads the line items
           and totals, checks the arithmetic, and lets you correct anything
           before exporting to Excel or CSV.
         </p>
@@ -62,8 +62,8 @@ export function UploadPanel({
         <div className="flex flex-col gap-1">
           <p className="font-medium">Drop a quotation here</p>
           <p className="text-sm text-muted-foreground">
-            JPG, PNG, WebP or PDF, up to {formatBytes(MAX_FILE_BYTES)}. You can
-            also paste an image.
+            Photos (JPG, PNG, WebP) or PDFs up to {formatBytes(MAX_FILE_BYTES)}.
+            You can also paste an image.
           </p>
         </div>
         <Button type="button" onClick={() => inputRef.current?.click()}>

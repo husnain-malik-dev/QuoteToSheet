@@ -1,10 +1,10 @@
-# QuoteSnap
+# Quote to Sheet
 
 Turn supplier quotations from photos and PDFs into clean, checked spreadsheet data.
 
-Small businesses, such as an electrical shop in Lahore, receive quotations from suppliers as PDFs or WhatsApp photos, and someone retypes every line into Excel. QuoteSnap reads the document with Google Gemini, extracts the supplier, line items and totals into a fixed structure, **checks that the numbers add up**, lets the user fix anything, and exports to Excel or CSV.
+Small businesses, such as an electrical shop in Lahore, receive quotations from suppliers as PDFs or WhatsApp photos, and someone retypes every line into Excel. Quote to Sheet reads the document with Google Gemini, extracts the supplier, line items and totals into a fixed structure, **checks that the numbers add up**, lets the user fix anything, and exports to Excel or CSV.
 
-![QuoteSnap reviewing a supplier quotation](docs/screenshot.png)
+![Quote to Sheet reviewing a supplier quotation](docs/screenshot.png)
 
 ## Features
 

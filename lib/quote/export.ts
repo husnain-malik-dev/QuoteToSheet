@@ -106,7 +106,7 @@ export function toCSV(quote: Quotation): string {
 export async function toXLSX(quote: Quotation): Promise<ArrayBuffer> {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "QuoteSnap";
+  workbook.creator = "Quote to Sheet";
   const sheet = workbook.addWorksheet("Quotation");
 
   const money = "#,##0.00";

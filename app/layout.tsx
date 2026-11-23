@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "QuoteSnap",
+  title: "Quote to Sheet",
   description:
     "Turn supplier quotations from photos and PDFs into clean, checked spreadsheet data.",
 };

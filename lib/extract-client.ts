@@ -1,6 +1,12 @@
 import type { ApiErrorBody, ErrorCode, ExtractResponse } from "@/lib/api";
-import { formatBytes, isSupportedMimeType, MAX_FILE_BYTES } from "@/lib/files";
+import {
+  formatBytes,
+  isSupportedMimeType,
+  MAX_FILE_BYTES,
+  MAX_PHOTO_BYTES,
+} from "@/lib/files";
 import type { Quotation } from "@/lib/quote/schema";
+import { shrinkImage } from "@/lib/shrink-image";
 
 export class ExtractRequestError extends Error {
   constructor(
@@ -16,9 +22,12 @@ export class ExtractRequestError extends Error {
 export function checkFileBeforeUpload(file: File): string | null {
   if (!isSupportedMimeType(file.type))
     return "Upload a JPG, PNG, WebP or PDF file.";
-  if (file.size > MAX_FILE_BYTES)
-    return `Files must be ${formatBytes(MAX_FILE_BYTES)} or smaller.`;
   if (file.size === 0) return "This file is empty.";
+  if (file.type === "application/pdf" && file.size > MAX_FILE_BYTES)
+    return `PDFs must be ${formatBytes(MAX_FILE_BYTES)} or smaller.`;
+  // Photos are shrunk before upload (see shrinkImage), so they may be larger.
+  if (file.size > MAX_PHOTO_BYTES)
+    return `Photos must be ${formatBytes(MAX_PHOTO_BYTES)} or smaller.`;
   return null;
 }
 
@@ -35,8 +44,19 @@ export async function requestExtraction(
   file: File,
   signal?: AbortSignal,
 ): Promise<Quotation> {
+  let upload: File;
+  try {
+    upload = await shrinkImage(file);
+  } catch (error) {
+    console.error(error);
+    throw new ExtractRequestError(
+      "Couldn't open this image. Try saving it as JPG or PNG.",
+      "unsupported_file_type",
+    );
+  }
+
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", upload);
 
   let response: Response;
   try {

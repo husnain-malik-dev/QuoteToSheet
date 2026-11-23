@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Gemini from "@/lib/gemini";
+import { MAX_FILE_BYTES } from "@/lib/files";
 import { sampleQuotation } from "@/lib/quote/fixtures";
 
 const extractQuotation = vi.fn();
@@ -65,7 +66,7 @@ describe("POST /api/extract", () => {
   });
 
   it("rejects files over the size limit", async () => {
-    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const big = new Uint8Array(MAX_FILE_BYTES + 1);
     big.set(PDF_BYTES);
     const response = await POST(upload(big));
     expect(response.status).toBe(413);

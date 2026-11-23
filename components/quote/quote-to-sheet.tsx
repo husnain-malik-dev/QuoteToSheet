@@ -33,7 +33,7 @@ type State =
   | { status: "failed"; doc: SelectedDocument; message: string }
   | { status: "ready"; doc: SelectedDocument; quote: EditableQuotation };
 
-export function QuoteSnap() {
+export function QuoteToSheet() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [sampleLoading, setSampleLoading] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
