@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sampleQuotation } from "@/lib/quote/fixtures";
+
+const extractQuotation = vi.fn();
+
+vi.mock("@/lib/gemini", async () => {
+  class ExtractionError extends Error {
+    constructor(
+      readonly kind: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  }
+  return { extractQuotation, ExtractionError };
+});
+
+const { POST } = await import("@/app/api/extract/route");
+const { ExtractionError } = await import("@/lib/gemini");
+
+const PDF_BYTES = new TextEncoder().encode("%PDF-1.4\n% test document");
+
+function upload(
+  content: BlobPart,
+  name = "quote.pdf",
+  type = "application/pdf",
+) {
+  const form = new FormData();
+  form.append("file", new File([content], name, { type }));
+  return new Request("http://localhost/api/extract", {
+    method: "POST",
+    body: form,
+  });
+}
+
+describe("POST /api/extract", () => {
+  beforeEach(() => {
+    extractQuotation.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("returns the extracted quotation", async () => {
+    extractQuotation.mockResolvedValue(sampleQuotation());
+    const response = await POST(upload(PDF_BYTES));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ quote: sampleQuotation() });
+    expect(extractQuotation).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      "application/pdf",
+      expect.anything(),
+    );
+  });
+
+  it("detects the file type from its content, not its name", async () => {
+    const response = await POST(upload("just text", "quote.pdf"));
+    expect(response.status).toBe(415);
+    expect((await response.json()).error.code).toBe("unsupported_file_type");
+    expect(extractQuotation).not.toHaveBeenCalled();
+  });
+
+  it("rejects requests without a file", async () => {
+    const response = await POST(
+      new Request("http://localhost/api/extract", {
+        method: "POST",
+        body: new FormData(),
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_request");
+  });
+
+  it("rejects files over the size limit", async () => {
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    big.set(PDF_BYTES);
+    const response = await POST(upload(big));
+    expect(response.status).toBe(413);
+    expect(extractQuotation).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 when the document is not a quotation", async () => {
+    extractQuotation.mockResolvedValue(
+      sampleQuotation({ documentType: "other", lineItems: [] }),
+    );
+    const response = await POST(upload(PDF_BYTES));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.code).toBe("not_a_quotation");
+  });
+
+  it.each([
+    ["rate_limited", 429, "rate_limited"],
+    ["timeout", 504, "timeout"],
+    ["invalid_output", 502, "extraction_failed"],
+    ["misconfigured", 500, "server_misconfigured"],
+  ])("maps a %s error to HTTP %i", async (kind, status, code) => {
+    extractQuotation.mockRejectedValue(
+      new ExtractionError(kind as never, "boom"),
+    );
+    const response = await POST(upload(PDF_BYTES));
+    expect(response.status).toBe(status);
+    const body = await response.json();
+    expect(body.error.code).toBe(code);
+    expect(body.error.message).not.toContain("boom");
+  });
+});
