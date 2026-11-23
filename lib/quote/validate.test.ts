@@ -41,6 +41,8 @@ describe("validateQuotation", () => {
         currency: "INR",
         lineItems: [
           {
+            sku: null,
+            details: null,
             description: "Item No. 1",
             quantity: 45,
             unit: null,
@@ -48,6 +50,8 @@ describe("validateQuotation", () => {
             lineTotal: 1035,
           },
           {
+            sku: null,
+            details: null,
             description: "Item No. 2",
             quantity: 67,
             unit: null,
@@ -55,6 +59,8 @@ describe("validateQuotation", () => {
             lineTotal: 3015,
           },
           {
+            sku: null,
+            details: null,
             description: "Item No. 3",
             quantity: 89,
             unit: null,
@@ -62,6 +68,8 @@ describe("validateQuotation", () => {
             lineTotal: 5963,
           },
           {
+            sku: null,
+            details: null,
             description: "Item No. 4",
             quantity: 12,
             unit: null,
@@ -185,6 +193,8 @@ describe("effectiveLineTotal", () => {
   it("avoids floating point noise", () => {
     expect(
       effectiveLineTotal({
+        sku: null,
+        details: null,
         description: "x",
         quantity: 3,
         unit: null,

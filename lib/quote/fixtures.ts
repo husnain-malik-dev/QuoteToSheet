@@ -15,6 +15,8 @@ export function sampleQuotation(overrides: Partial<Quotation> = {}): Quotation {
     currency: "PKR",
     lineItems: [
       {
+        sku: null,
+        details: null,
         description: 'PVC Conduit Pipe ¾" (10 ft)',
         quantity: 20,
         unit: "pcs",
@@ -22,6 +24,8 @@ export function sampleQuotation(overrides: Partial<Quotation> = {}): Quotation {
         lineTotal: 3600,
       },
       {
+        sku: null,
+        details: null,
         description: "Circuit Breaker 32A Single Pole",
         quantity: 10,
         unit: "pcs",
@@ -29,6 +33,8 @@ export function sampleQuotation(overrides: Partial<Quotation> = {}): Quotation {
         lineTotal: 9500,
       },
       {
+        sku: null,
+        details: null,
         description: "Copper Wire 3/29 (90 m coil)",
         quantity: 5,
         unit: "coil",
@@ -36,6 +42,8 @@ export function sampleQuotation(overrides: Partial<Quotation> = {}): Quotation {
         lineTotal: 34250,
       },
       {
+        sku: null,
+        details: null,
         description: "LED Bulb 12W Cool Day Light",
         quantity: 50,
         unit: "pcs",
@@ -43,6 +51,8 @@ export function sampleQuotation(overrides: Partial<Quotation> = {}): Quotation {
         lineTotal: 16000,
       },
       {
+        sku: null,
+        details: null,
         description: "Switch Socket 2-Gang 15A",
         quantity: 25,
         unit: "pcs",

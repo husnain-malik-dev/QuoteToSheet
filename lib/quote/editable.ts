@@ -28,7 +28,9 @@ export function fromEditable(quote: EditableQuotation): Quotation {
 export function emptyLineItem(): EditableLineItem {
   return {
     id: newLineItemId(),
+    sku: null,
     description: "",
+    details: null,
     quantity: null,
     unit: null,
     unitPrice: null,

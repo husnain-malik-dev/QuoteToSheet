@@ -21,9 +21,15 @@ export const DOCUMENT_TYPES = [
 ] as const;
 
 export const LineItemSchema = z.object({
+  sku: text(
+    "Item code, SKU, part number or category code column, if the document has one. Not a row or serial number",
+  ),
   description: z
     .string()
     .describe("Product or service name, exactly as printed"),
+  details: text(
+    'Every other per-line column not captured elsewhere, such as condition, warranty, brand or HSN code, as "Label: value; Label: value" using the printed column headings',
+  ),
   quantity: amount("Quantity as a plain number"),
   unit: text('Unit of measure if printed, e.g. "pcs", "m", "kg", "box"'),
   unitPrice: amount("Price per unit as a plain number"),

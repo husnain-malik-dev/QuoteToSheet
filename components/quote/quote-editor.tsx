@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   cellFieldClass,
   FieldIssue,
@@ -46,6 +46,10 @@ type Supplier = EditableQuotation["supplier"];
 
 const orNull = (value: string) => (value.trim() === "" ? null : value);
 
+/** Smaller, quieter inputs for the SKU and details line under a description. */
+const extraFieldClass =
+  "h-7 text-xs text-muted-foreground focus-visible:text-foreground md:text-xs";
+
 export function QuoteEditor({ quote, issues, onChange }: QuoteEditorProps) {
   const messages = new Map<string, string>();
   for (const issue of issues) {
@@ -57,6 +61,10 @@ export function QuoteEditor({ quote, issues, onChange }: QuoteEditorProps) {
   }
 
   const { linesSum, expectedTotal } = computeTotals(quote);
+  // Decided once per document, so clearing the last value doesn't hide the inputs mid-edit.
+  const [showLineExtras] = useState(() =>
+    quote.lineItems.some((item) => item.sku !== null || item.details !== null),
+  );
 
   const set = <K extends keyof EditableQuotation>(
     key: K,
@@ -234,89 +242,135 @@ export function QuoteEditor({ quote, issues, onChange }: QuoteEditorProps) {
                   lineTotal: null,
                 });
                 return (
-                  <TableRow key={item.id} className="hover:bg-transparent">
-                    <TableCell className="tabular pl-4 text-muted-foreground">
-                      {index + 1}
-                    </TableCell>
-                    <TableCell className="py-1">
-                      <FieldIssue message={messages.get(path("description"))}>
+                  <Fragment key={item.id}>
+                    <TableRow
+                      className={cn(
+                        "hover:bg-transparent",
+                        showLineExtras && "border-b-0",
+                      )}
+                    >
+                      <TableCell className="tabular pl-4 text-muted-foreground">
+                        {index + 1}
+                      </TableCell>
+                      <TableCell className="py-1">
+                        <FieldIssue message={messages.get(path("description"))}>
+                          <Input
+                            id={fieldDomId(path("description"))}
+                            aria-label={`Description, ${row}`}
+                            className={cell("description")}
+                            title={item.description}
+                            value={item.description}
+                            onChange={(e) =>
+                              setItem(item.id, "description", e.target.value)
+                            }
+                          />
+                        </FieldIssue>
+                      </TableCell>
+                      <TableCell className="py-1">
+                        <FieldIssue message={messages.get(path("quantity"))}>
+                          <NumberInput
+                            id={fieldDomId(path("quantity"))}
+                            aria-label={`Quantity, ${row}`}
+                            className={cell("quantity")}
+                            value={item.quantity}
+                            onValueChange={(v) =>
+                              setItem(item.id, "quantity", v)
+                            }
+                          />
+                        </FieldIssue>
+                      </TableCell>
+                      <TableCell className="py-1">
                         <Input
-                          id={fieldDomId(path("description"))}
-                          aria-label={`Description, ${row}`}
-                          className={cell("description")}
-                          title={item.description}
-                          value={item.description}
+                          aria-label={`Unit, ${row}`}
+                          className={cellFieldClass}
+                          value={item.unit ?? ""}
                           onChange={(e) =>
-                            setItem(item.id, "description", e.target.value)
+                            setItem(item.id, "unit", orNull(e.target.value))
                           }
                         />
-                      </FieldIssue>
-                    </TableCell>
-                    <TableCell className="py-1">
-                      <FieldIssue message={messages.get(path("quantity"))}>
-                        <NumberInput
-                          id={fieldDomId(path("quantity"))}
-                          aria-label={`Quantity, ${row}`}
-                          className={cell("quantity")}
-                          value={item.quantity}
-                          onValueChange={(v) => setItem(item.id, "quantity", v)}
-                        />
-                      </FieldIssue>
-                    </TableCell>
-                    <TableCell className="py-1">
-                      <Input
-                        aria-label={`Unit, ${row}`}
-                        className={cellFieldClass}
-                        value={item.unit ?? ""}
-                        onChange={(e) =>
-                          setItem(item.id, "unit", orNull(e.target.value))
-                        }
-                      />
-                    </TableCell>
-                    <TableCell className="py-1">
-                      <FieldIssue message={messages.get(path("unitPrice"))}>
-                        <NumberInput
-                          id={fieldDomId(path("unitPrice"))}
-                          aria-label={`Unit price, ${row}`}
-                          className={cell("unitPrice")}
-                          value={item.unitPrice}
-                          onValueChange={(v) =>
-                            setItem(item.id, "unitPrice", v)
-                          }
-                        />
-                      </FieldIssue>
-                    </TableCell>
-                    <TableCell className="py-1">
-                      <FieldIssue message={messages.get(path("lineTotal"))}>
-                        <NumberInput
-                          id={fieldDomId(path("lineTotal"))}
-                          aria-label={`Line total, ${row}`}
-                          className={cell("lineTotal")}
-                          placeholder={
-                            computed === null
-                              ? undefined
-                              : formatNumber(computed)
-                          }
-                          value={item.lineTotal}
-                          onValueChange={(v) =>
-                            setItem(item.id, "lineTotal", v)
-                          }
-                        />
-                      </FieldIssue>
-                    </TableCell>
-                    <TableCell className="py-1 pr-3">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove ${row}`}
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => removeItem(item.id)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
+                      </TableCell>
+                      <TableCell className="py-1">
+                        <FieldIssue message={messages.get(path("unitPrice"))}>
+                          <NumberInput
+                            id={fieldDomId(path("unitPrice"))}
+                            aria-label={`Unit price, ${row}`}
+                            className={cell("unitPrice")}
+                            value={item.unitPrice}
+                            onValueChange={(v) =>
+                              setItem(item.id, "unitPrice", v)
+                            }
+                          />
+                        </FieldIssue>
+                      </TableCell>
+                      <TableCell className="py-1">
+                        <FieldIssue message={messages.get(path("lineTotal"))}>
+                          <NumberInput
+                            id={fieldDomId(path("lineTotal"))}
+                            aria-label={`Line total, ${row}`}
+                            className={cell("lineTotal")}
+                            placeholder={
+                              computed === null
+                                ? undefined
+                                : formatNumber(computed)
+                            }
+                            value={item.lineTotal}
+                            onValueChange={(v) =>
+                              setItem(item.id, "lineTotal", v)
+                            }
+                          />
+                        </FieldIssue>
+                      </TableCell>
+                      <TableCell className="py-1 pr-3">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove ${row}`}
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => removeItem(item.id)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                    {showLineExtras && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell />
+                        <TableCell colSpan={5} className="pt-0 pb-2">
+                          <div className="flex gap-1">
+                            <Input
+                              aria-label={`SKU, ${row}`}
+                              placeholder="SKU"
+                              className={cn(
+                                cellFieldClass,
+                                extraFieldClass,
+                                "w-28 shrink-0",
+                              )}
+                              value={item.sku ?? ""}
+                              onChange={(e) =>
+                                setItem(item.id, "sku", orNull(e.target.value))
+                              }
+                            />
+                            <Input
+                              aria-label={`Details, ${row}`}
+                              placeholder="Condition, warranty…"
+                              title={item.details ?? undefined}
+                              className={cn(cellFieldClass, extraFieldClass)}
+                              value={item.details ?? ""}
+                              onChange={(e) =>
+                                setItem(
+                                  item.id,
+                                  "details",
+                                  orNull(e.target.value),
+                                )
+                              }
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell />
+                      </TableRow>
+                    )}
+                  </Fragment>
                 );
               })}
             </TableBody>

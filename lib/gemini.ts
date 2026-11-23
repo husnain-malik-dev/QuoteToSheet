@@ -15,6 +15,7 @@ Rules:
 - Amounts are plain numbers: no currency symbols, no thousands separators.
 - If a value is not printed or cannot be read with confidence, return null. Never guess, and never calculate a value that is not printed.
 - One entry in lineItems per product row, in the order printed. Skip subtotal, tax and shipping rows.
+- Do not drop columns. A per-line column with no dedicated field (condition, warranty, brand, HSN code…) goes into details. Row numbers (#, S.No., Sr.) are not data: never use them as sku or details.
 - Dates as YYYY-MM-DD. For ambiguous dates like 05/06/2026, assume day/month/year unless the document is clearly from the United States.
 - Currency as an ISO 4217 code. If no symbol is printed, infer it from the country of the addresses, phone codes and tax IDs (Pakistan: NTN, STRN, +92 → PKR; India: GSTIN, PAN, +91 → INR). "Rs" alone is ambiguous: decide by country. Use null only if the country cannot be determined.
 - Shipping includes freight, delivery and cartage charges. Tax is the sum of all tax lines (e.g. SGST + CGST, GST, VAT).
@@ -32,6 +33,7 @@ export type ExtractionErrorKind =
   | "invalid_output"
   | "rejected_input"
   | "misconfigured"
+  | "unavailable"
   | "upstream";
 
 export class ExtractionError extends Error {
@@ -51,7 +53,18 @@ function getClient() {
   client ??= new GoogleGenAI({
     apiKey: getServerEnv().GEMINI_API_KEY,
     // v1beta serves the "-latest" model aliases and JSON-schema output.
-    httpOptions: { apiVersion: "v1beta" },
+    httpOptions: {
+      apiVersion: "v1beta",
+      // Gemini returns 503 "high demand" fairly often on the free tier; it
+      // usually clears within seconds. 429 (quota) is not retried: it lasts
+      // a minute, so the user gets a clear "try again shortly" instead.
+      retryOptions: {
+        attempts: 3,
+        initialDelay: 1,
+        maxDelay: 4,
+        httpStatusCodes: [408, 500, 502, 503, 504],
+      },
+    },
   });
   return client;
 }
@@ -79,6 +92,12 @@ function toExtractionError(error: unknown): ExtractionError {
       return new ExtractionError(
         "misconfigured",
         "Configured Gemini model is unavailable",
+        { cause: error },
+      );
+    if (error.status >= 500)
+      return new ExtractionError(
+        "unavailable",
+        `Gemini unavailable (${error.status}) after retries`,
         { cause: error },
       );
     return new ExtractionError("upstream", `Gemini error ${error.status}`, {
@@ -125,7 +144,9 @@ function normalize(quote: Quotation): Quotation {
     discount: quote.discount === null ? null : Math.abs(quote.discount),
     lineItems: quote.lineItems.map((item) => ({
       ...item,
+      sku: blankToNull(item.sku),
       description: item.description.trim(),
+      details: blankToNull(item.details),
       unit: blankToNull(item.unit),
     })),
   };

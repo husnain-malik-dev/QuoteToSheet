@@ -89,6 +89,7 @@ describe("POST /api/extract", () => {
   it.each([
     ["rate_limited", 429, "rate_limited"],
     ["timeout", 504, "timeout"],
+    ["unavailable", 503, "service_unavailable"],
     ["invalid_output", 502, "extraction_failed"],
     ["misconfigured", 500, "server_misconfigured"],
   ])("maps a %s error to HTTP %i", async (kind, status, code) => {

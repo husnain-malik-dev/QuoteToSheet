@@ -152,7 +152,7 @@ export function QuoteSnap() {
           url={doc.url}
           fileName={doc.file.name}
           mimeType={doc.file.type}
-          className="h-[55vh] lg:sticky lg:top-20 lg:h-[calc(100dvh-8rem)]"
+          className="lg:sticky lg:top-20"
         />
 
         <section

@@ -37,6 +37,11 @@ const ERROR_MAP: Record<ExtractionErrorKind, [number, ErrorCode, string]> = {
     "server_misconfigured",
     "The server is not configured correctly.",
   ],
+  unavailable: [
+    503,
+    "service_unavailable",
+    "The AI service is busy right now. Please try again in a moment.",
+  ],
   upstream: [
     502,
     "extraction_failed",

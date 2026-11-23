@@ -8,6 +8,9 @@ type DocumentPreviewProps = {
   className?: string;
 };
 
+/** Tallest the preview may get: fits the viewport below the header and toolbar. */
+const MAX_HEIGHT = "max-h-[55vh] lg:max-h-[calc(100dvh-8rem)]";
+
 /** Shows the original document so the user can compare it with the extracted data. */
 export function DocumentPreview({
   url,
@@ -15,25 +18,37 @@ export function DocumentPreview({
   mimeType,
   className,
 }: DocumentPreviewProps) {
-  return (
-    <div
-      className={cn("overflow-hidden rounded-xl border bg-muted/40", className)}
-    >
-      {mimeType === "application/pdf" ? (
+  if (mimeType === "application/pdf") {
+    return (
+      <div
+        className={cn(
+          "h-[55vh] overflow-hidden rounded-xl border bg-muted/40 lg:h-[calc(100dvh-8rem)]",
+          className,
+        )}
+      >
         <iframe
           src={`${url}#navpanes=0&view=FitH`}
           title={`Preview of ${fileName}`}
-          className="size-full min-h-[480px]"
+          className="size-full"
         />
-      ) : (
-        <div className="grid size-full place-items-center overflow-auto">
-          <img
-            src={url}
-            alt={`Uploaded document: ${fileName}`}
-            className="max-h-full w-full object-contain"
-          />
-        </div>
+      </div>
+    );
+  }
+
+  // Images size to their own aspect ratio, so wide screenshots and tall phone
+  // photos both fill the panel without empty space.
+  return (
+    <div
+      className={cn(
+        "flex justify-center overflow-hidden rounded-xl border bg-muted/40",
+        className,
       )}
+    >
+      <img
+        src={url}
+        alt={`Uploaded document: ${fileName}`}
+        className={cn("h-auto w-auto max-w-full object-contain", MAX_HEIGHT)}
+      />
     </div>
   );
 }

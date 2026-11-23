@@ -37,6 +37,27 @@ describe("toCSV", () => {
     expect(toCSV(quote)).toContain(`"'=HYPERLINK(""http://evil"")"`);
   });
 
+  it("adds SKU and Details columns only when the document has them", () => {
+    const quote = sampleQuotation();
+    quote.lineItems = [
+      {
+        ...quote.lineItems[0]!,
+        sku: "GPU",
+        details: "Condition: Factory Refurbished; Warranty: 3 Month",
+      },
+    ];
+    const [header, row] = toCSV(quote)
+      .replace(UTF8_BOM, "")
+      .trimEnd()
+      .split("\r\n");
+    expect(header).toBe(
+      "Supplier,Reference,Date,Currency,SKU,Description,Details,Quantity,Unit,Unit price,Line total",
+    );
+    expect(row).toContain(
+      ',GPU,"PVC Conduit Pipe ¾"" (10 ft)",Condition: Factory Refurbished; Warranty: 3 Month,20,',
+    );
+  });
+
   it("leaves negative numbers alone", () => {
     const quote = sampleQuotation();
     quote.lineItems = [{ ...quote.lineItems[0]!, lineTotal: -50 }];
@@ -59,6 +80,31 @@ describe("toXLSX", () => {
     expect(values).toContain("Copper Wire 3/29 (90 m coil)");
     expect(values).toContain(73628);
     expect(values).toContain(-1472);
+  });
+
+  it("includes per-line details and keeps totals in the last column", async () => {
+    const quote = sampleQuotation();
+    quote.lineItems = quote.lineItems.map((item) => ({
+      ...item,
+      sku: "SKU-1",
+      details: "Warranty: 1 Year",
+    }));
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await toXLSX(quote));
+    const sheet = workbook.getWorksheet("Quotation")!;
+    const rows = sheet.getSheetValues().filter(Array.isArray) as unknown[][];
+    const header = rows.find((r) => r.includes("Description"))!;
+    expect(header.slice(1)).toEqual([
+      "SKU",
+      "Description",
+      "Details",
+      "Quantity",
+      "Unit",
+      "Unit price",
+      "Line total",
+    ]);
+    const total = rows.find((r) => r.includes("Total"))!;
+    expect(total[7]).toBe(73628);
   });
 });
 

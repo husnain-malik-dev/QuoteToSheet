@@ -2,32 +2,67 @@ import type { Quotation } from "@/lib/quote/schema";
 import { effectiveLineTotal } from "@/lib/quote/validate";
 
 type Cell = string | number | null;
+type LineItem = Quotation["lineItems"][number];
 
-const LINE_COLUMNS = [
-  "Supplier",
-  "Reference",
-  "Date",
-  "Currency",
-  "Description",
-  "Quantity",
-  "Unit",
-  "Unit price",
-  "Line total",
-] as const;
+type LineColumn = {
+  header: string;
+  width: number;
+  kind: "text" | "number" | "money";
+  value: (item: LineItem) => Cell;
+};
 
-function lineRows(quote: Quotation): Cell[][] {
-  return quote.lineItems.map((item) => [
-    quote.supplier.name,
-    quote.reference,
-    quote.date,
-    quote.currency,
-    item.description,
-    item.quantity,
-    item.unit,
-    item.unitPrice,
-    effectiveLineTotal(item),
-  ]);
+/**
+ * Line item columns shared by CSV and Excel. SKU and Details appear only when
+ * the document has them, so simple quotes stay simple.
+ */
+function lineColumns(quote: Quotation): LineColumn[] {
+  const has = (key: "sku" | "details") =>
+    quote.lineItems.some((item) => item[key]?.trim());
+  return [
+    ...(has("sku")
+      ? [
+          {
+            header: "SKU",
+            width: 14,
+            kind: "text" as const,
+            value: (i: LineItem) => i.sku,
+          },
+        ]
+      : []),
+    {
+      header: "Description",
+      width: 44,
+      kind: "text",
+      value: (i) => i.description,
+    },
+    ...(has("details")
+      ? [
+          {
+            header: "Details",
+            width: 40,
+            kind: "text" as const,
+            value: (i: LineItem) => i.details,
+          },
+        ]
+      : []),
+    { header: "Quantity", width: 12, kind: "number", value: (i) => i.quantity },
+    { header: "Unit", width: 10, kind: "text", value: (i) => i.unit },
+    {
+      header: "Unit price",
+      width: 16,
+      kind: "money",
+      value: (i) => i.unitPrice,
+    },
+    {
+      header: "Line total",
+      width: 16,
+      kind: "money",
+      value: effectiveLineTotal,
+    },
+  ];
 }
+
+const QUOTE_COLUMNS = ["Supplier", "Reference", "Date", "Currency"] as const;
 
 /**
  * Text that starts with = + - @ can be run as a formula when the file is
@@ -52,7 +87,17 @@ function csvCell(value: Cell): string {
 export const UTF8_BOM = String.fromCharCode(0xfeff);
 
 export function toCSV(quote: Quotation): string {
-  const rows = [[...LINE_COLUMNS], ...lineRows(quote)];
+  const columns = lineColumns(quote);
+  const rows: Cell[][] = [
+    [...QUOTE_COLUMNS, ...columns.map((col) => col.header)],
+    ...quote.lineItems.map((item) => [
+      quote.supplier.name,
+      quote.reference,
+      quote.date,
+      quote.currency,
+      ...columns.map((col) => col.value(item)),
+    ]),
+  ];
   const body = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   return `${UTF8_BOM}${body}\r\n`;
 }
@@ -65,13 +110,9 @@ export async function toXLSX(quote: Quotation): Promise<ArrayBuffer> {
   const sheet = workbook.addWorksheet("Quotation");
 
   const money = "#,##0.00";
-  sheet.columns = [
-    { key: "description", width: 44 },
-    { key: "quantity", width: 12 },
-    { key: "unit", width: 10 },
-    { key: "unitPrice", width: 16 },
-    { key: "lineTotal", width: 16 },
-  ];
+  const columns = lineColumns(quote);
+  const last = columns.length;
+  sheet.columns = columns.map((col) => ({ width: col.width }));
 
   const details: [string, Cell][] = [
     ["Supplier", quote.supplier.name],
@@ -85,17 +126,11 @@ export async function toXLSX(quote: Quotation): Promise<ArrayBuffer> {
   for (const [label, value] of details) {
     const row = sheet.addRow([label, value ?? ""]);
     row.getCell(1).font = { bold: true };
-    sheet.mergeCells(row.number, 2, row.number, 5);
+    sheet.mergeCells(row.number, 2, row.number, last);
   }
 
   sheet.addRow([]);
-  const header = sheet.addRow([
-    "Description",
-    "Quantity",
-    "Unit",
-    "Unit price",
-    "Line total",
-  ]);
+  const header = sheet.addRow(columns.map((col) => col.header));
   header.font = { bold: true };
   header.eachCell((cell) => {
     cell.fill = {
@@ -105,20 +140,18 @@ export async function toXLSX(quote: Quotation): Promise<ArrayBuffer> {
     };
     cell.border = { bottom: { style: "thin", color: { argb: "FFBFBFBF" } } };
   });
-  header.getCell(2).alignment = { horizontal: "right" };
-  header.getCell(4).alignment = { horizontal: "right" };
-  header.getCell(5).alignment = { horizontal: "right" };
+  columns.forEach((col, i) => {
+    if (col.kind !== "text")
+      header.getCell(i + 1).alignment = { horizontal: "right" };
+  });
 
   for (const item of quote.lineItems) {
-    const row = sheet.addRow([
-      item.description,
-      item.quantity,
-      item.unit ?? "",
-      item.unitPrice,
-      effectiveLineTotal(item),
-    ]);
-    row.getCell(4).numFmt = money;
-    row.getCell(5).numFmt = money;
+    const row = sheet.addRow(columns.map((col) => col.value(item) ?? ""));
+    columns.forEach((col, i) => {
+      if (col.kind === "money") row.getCell(i + 1).numFmt = money;
+      if (col.kind === "text")
+        row.getCell(i + 1).alignment = { wrapText: true, vertical: "top" };
+    });
   }
 
   sheet.addRow([]);
@@ -131,10 +164,13 @@ export async function toXLSX(quote: Quotation): Promise<ArrayBuffer> {
   ];
   for (const [label, value] of summary) {
     if (value === null && label !== "Total") continue;
-    const row = sheet.addRow(["", "", "", label, value]);
-    row.getCell(4).font = { bold: label === "Total" };
-    row.getCell(5).font = { bold: label === "Total" };
-    row.getCell(5).numFmt = money;
+    const row = sheet.getRow(sheet.rowCount + 1);
+    row.getCell(last - 1).value = label;
+    row.getCell(last).value = value;
+    row.getCell(last - 1).font = { bold: label === "Total" };
+    row.getCell(last).font = { bold: label === "Total" };
+    row.getCell(last).numFmt = money;
+    row.commit();
   }
 
   if (quote.notes) {

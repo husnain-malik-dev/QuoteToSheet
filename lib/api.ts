@@ -8,6 +8,7 @@ export const ERROR_CODES = [
   "unsupported_file_type",
   "not_a_quotation",
   "rate_limited",
+  "service_unavailable",
   "extraction_failed",
   "timeout",
   "server_misconfigured",
