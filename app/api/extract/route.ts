@@ -6,7 +6,7 @@ import {
   type ExtractionErrorKind,
 } from "@/lib/gemini";
 
-// Hard documents may be read twice (fast model, then accurate model).
+// Allows for Gemini retries when it is busy, and one re-ask on invalid output.
 export const maxDuration = 120;
 
 /** Allowance for multipart boundaries and headers on top of the file itself. */
@@ -106,7 +106,17 @@ export async function POST(request: Request): Promise<Response> {
     if (error instanceof ExtractionError) {
       console.error(`[extract] ${error.kind}: ${error.message}`, error.cause);
       const [status, code, message] = ERROR_MAP[error.kind];
-      return errorResponse(status, code, message);
+      const headers = error.retryAfterSeconds
+        ? { "Retry-After": String(error.retryAfterSeconds) }
+        : undefined;
+      if (error.kind === "rate_limited" && error.daily)
+        return errorResponse(
+          status,
+          code,
+          "Today's free AI quota has been used up. Try again tomorrow, or use an API key with billing enabled.",
+          headers,
+        );
+      return errorResponse(status, code, message, headers);
     }
     console.error("[extract] unexpected error", error);
     return errorResponse(

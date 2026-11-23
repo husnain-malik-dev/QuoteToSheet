@@ -26,7 +26,8 @@ export function errorResponse(
   status: number,
   code: ErrorCode,
   message: string,
+  headers?: HeadersInit,
 ): Response {
   const body: ApiErrorBody = { error: { code, message } };
-  return Response.json(body, { status });
+  return Response.json(body, { status, headers });
 }

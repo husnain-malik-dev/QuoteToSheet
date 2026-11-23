@@ -1,19 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Gemini from "@/lib/gemini";
 import { sampleQuotation } from "@/lib/quote/fixtures";
 
 const extractQuotation = vi.fn();
 
-vi.mock("@/lib/gemini", async () => {
-  class ExtractionError extends Error {
-    constructor(
-      readonly kind: string,
-      message: string,
-    ) {
-      super(message);
-    }
-  }
-  return { extractQuotation, ExtractionError };
-});
+// Real ExtractionError, mocked extraction: no calls to Gemini.
+vi.mock("@/lib/gemini", async (importOriginal) => ({
+  ...(await importOriginal<typeof Gemini>()),
+  extractQuotation,
+}));
 
 const { POST } = await import("@/app/api/extract/route");
 const { ExtractionError } = await import("@/lib/gemini");
@@ -101,5 +96,27 @@ describe("POST /api/extract", () => {
     const body = await response.json();
     expect(body.error.code).toBe(code);
     expect(body.error.message).not.toContain("boom");
+  });
+
+  it("explains a daily quota and says when to retry", async () => {
+    extractQuotation.mockRejectedValue(
+      new ExtractionError("rate_limited", "quota", {
+        daily: true,
+        retryAfterSeconds: 65407,
+      }),
+    );
+    const response = await POST(upload(PDF_BYTES));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("65407");
+    expect((await response.json()).error.message).toContain("Today's free");
+  });
+
+  it("keeps the per-minute message for short rate limits", async () => {
+    extractQuotation.mockRejectedValue(
+      new ExtractionError("rate_limited", "quota", { retryAfterSeconds: 30 }),
+    );
+    const response = await POST(upload(PDF_BYTES));
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect((await response.json()).error.message).toContain("wait a minute");
   });
 });

@@ -11,7 +11,7 @@ Small businesses, such as an electrical shop in Lahore, receive quotations from 
 - **Photos and PDFs:** JPG, PNG, WebP or PDF, by file picker, drag and drop, or paste.
 - **Structured extraction:** Gemini returns JSON that must match a [zod](https://zod.dev) schema. Output that doesn't match is rejected and retried once, never shown as-is.
 - **Arithmetic checks:** quantity × unit price, line items against the subtotal, and subtotal + tax + shipping − discount against the total. Mismatches are highlighted with an explanation, so a supplier's own mistakes are caught too.
-- **Two-model escalation:** a fast model reads every document. If its result fails the arithmetic checks (typically messy handwriting), a slower, more accurate model re-reads it and the result with fewer problems wins. Easy quotes come back in seconds and hard ones still come out right.
+- **Self-checking prompt:** the model maps columns by meaning (Cost, Rate, Amount…) and re-checks its own sums before answering, correcting misread digits without "fixing" a supplier's real mistakes.
 - **Handwriting and alternatives:** alternative prices, crossed-out values and "or this model" options are kept as notes on the line instead of being lost or turned into extra items.
 - **Review before export:** an editable table next to the original document, with totals rechecked as you type.
 - **Excel and CSV export:** generated in the browser. CSV output is protected against formula injection.
@@ -55,11 +55,10 @@ npm run dev
 
 Open http://localhost:3000 and click **Try a sample quotation**.
 
-| Variable                | Required | Default                              |
-| ----------------------- | -------- | ------------------------------------ |
-| `GEMINI_API_KEY`        | yes      |                                      |
-| `GEMINI_MODEL`          | no       | `gemini-flash-lite-latest`           |
-| `GEMINI_FALLBACK_MODEL` | no       | `gemini-3.5-flash` (`none` disables) |
+| Variable         | Required | Default                    |
+| ---------------- | -------- | -------------------------- |
+| `GEMINI_API_KEY` | yes      |                            |
+| `GEMINI_MODEL`   | no       | `gemini-flash-lite-latest` |
 
 ## Scripts
 

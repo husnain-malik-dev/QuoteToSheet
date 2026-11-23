@@ -208,7 +208,7 @@ export function QuoteSnap() {
   );
 }
 
-/** After this long, explain that hard documents get a second, slower reading. */
+/** After this long, explain the wait. */
 const SLOW_NOTICE_MS = 8_000;
 
 function ExtractingPlaceholder() {
@@ -232,8 +232,7 @@ function ExtractingPlaceholder() {
           {slow ? "Still reading…" : "Reading document…"}
           {slow && (
             <span className="block text-muted-foreground">
-              Handwritten or unclear documents are double-checked with a more
-              accurate model. This can take up to a minute.
+              The AI service may be busy. This usually takes under a minute.
             </span>
           )}
         </p>

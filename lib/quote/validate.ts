@@ -94,6 +94,100 @@ export function isValidIsoDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
+export type SubtotalRow = {
+  /** Index of the row that looks like a subtotal. */
+  index: number;
+  /** Index of the first row it sums (rows `from` to `index - 1`). */
+  from: number;
+  amount: number;
+};
+
+/** Labels a subtotal row may carry instead of a product name. */
+const SUBTOTAL_LABEL = /^(sub\s*-?\s*total|total|grand total|build|amount)\b/i;
+
+/**
+ * Finds rows whose amount equals the sum of the rows above them, such as a
+ * handwritten "build total" written in an item row. Counting such a row as a
+ * product would add the same money twice.
+ *
+ * `certain` is true when the row has no product name (or only a total-like
+ * label) and no quantity or unit price, so it can safely be treated as a
+ * subtotal. Otherwise it might be a real product that happens to cost the
+ * same, and is only flagged.
+ */
+export function findSubtotalRows(
+  quote: Quotation,
+): (SubtotalRow & { certain: boolean })[] {
+  const found: (SubtotalRow & { certain: boolean })[] = [];
+  let runStart = 0;
+
+  quote.lineItems.forEach((item, index) => {
+    const amount = item.lineTotal;
+    if (amount === null || item.unitPrice !== null) return;
+
+    const above = quote.lineItems
+      .slice(runStart, index)
+      .map(effectiveLineTotal)
+      .filter((t): t is number => t !== null);
+    if (above.length < 2) return;
+
+    const sum = round2(above.reduce((total, t) => total + t, 0));
+    if (differs(sum, amount)) return;
+
+    const description = item.description.trim();
+    found.push({
+      index,
+      from: runStart,
+      amount,
+      certain:
+        item.quantity === null &&
+        (description === "" || SUBTOTAL_LABEL.test(description)),
+    });
+    runStart = index + 1;
+  });
+
+  return found;
+}
+
+/**
+ * Removes rows that are certainly subtotals (see findSubtotalRows), so the
+ * same money isn't counted twice. Nothing is lost: a subtotal covering every
+ * item becomes the quote's subtotal; any other is recorded in the notes.
+ */
+export function removeSubtotalRows(quote: Quotation): Quotation {
+  const rows = findSubtotalRows(quote).filter((row) => row.certain);
+  if (rows.length === 0) return quote;
+
+  const removed = new Set(rows.map((row) => row.index));
+  const lineItems = quote.lineItems.filter((_, i) => !removed.has(i));
+  // Line numbers as the user will see them, after the removal.
+  const newNumber = (index: number) =>
+    index + 1 - rows.filter((row) => row.index < index).length;
+
+  const [only] = rows;
+  const coversEverything =
+    rows.length === 1 &&
+    only!.from === 0 &&
+    quote.lineItems
+      .slice(only!.index + 1)
+      .every((item) => effectiveLineTotal(item) === null);
+
+  if (coversEverything && quote.subtotal === null)
+    return { ...quote, lineItems, subtotal: only!.amount };
+
+  const fmt = (n: number) =>
+    n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const notes = rows.map(
+    (row) =>
+      `Subtotal of lines ${newNumber(row.from)}–${newNumber(row.index) - 1}: ${fmt(row.amount)}`,
+  );
+  return {
+    ...quote,
+    lineItems,
+    notes: [quote.notes, ...notes].filter(Boolean).join("\n"),
+  };
+}
+
 /**
  * Checks a quotation for missing fields and arithmetic that does not add up.
  * Pure function: runs on every edit in the browser and in unit tests.
@@ -155,6 +249,12 @@ export function validateQuotation(quote: Quotation): Issue[] {
         });
     }
   });
+
+  for (const row of findSubtotalRows(quote))
+    issues.push({
+      field: `lineItems.${row.index}.lineTotal`,
+      message: `Line ${row.index + 1} (${fmt(row.amount)}) equals the sum of lines ${row.from + 1}–${row.index}. If it's a subtotal rather than a product, delete it so it isn't counted twice.`,
+    });
 
   const { linesSum, expectedTotal } = computeTotals(quote);
 

@@ -1,13 +1,121 @@
 import { describe, expect, it } from "vitest";
 import { sampleQuotation } from "@/lib/quote/fixtures";
+import type { LineItem, Quotation } from "@/lib/quote/schema";
 import {
   computeTotals,
   effectiveLineTotal,
+  findSubtotalRows,
   isValidIsoDate,
+  removeSubtotalRows,
   validateQuotation,
 } from "@/lib/quote/validate";
 
 const fields = (issues: { field: string }[]) => issues.map((i) => i.field);
+
+const priced = (
+  description: string,
+  lineTotal: number | null,
+  sku: string | null = null,
+): LineItem => ({
+  sku,
+  description,
+  details: null,
+  quantity: null,
+  unit: null,
+  unitPrice: null,
+  lineTotal,
+});
+
+/**
+ * Shaped like a real handwritten PC-build quote: nine parts, a note with no
+ * price, the build total written in an item row, then two monitor options.
+ */
+const buildQuote = (): Quotation =>
+  sampleQuotation({
+    subtotal: null,
+    discount: null,
+    shipping: null,
+    total: null,
+    lineItems: [
+      priced("B450M", 20000, "MOBO"),
+      priced("Ryzen 5 3600", 18000, "CPU"),
+      priced("Stock", 2000, "COOLER"),
+      priced("16GB RAM", 17000, "RAM"),
+      priced("500 GB", 4000, "HDD"),
+      priced("256 GB", 9000, "SSD"),
+      priced("3 FAN", 10000, "CASING"),
+      priced("550 Watt", 8500, "PSU"),
+      priced("RX 580", 37000, "GPU"),
+      priced("8GB+256+DDR", null, "LED"),
+      priced("", 125500, "GEARS"),
+      priced("24 inch Borderless", 14500, "OTHER"),
+      priced("24 inch ViewSonic 100Hz", 31500),
+    ],
+  });
+
+describe("subtotal rows", () => {
+  it("finds a row that equals the sum of the rows above it", () => {
+    expect(findSubtotalRows(buildQuote())).toEqual([
+      { index: 10, from: 0, amount: 125500, certain: true },
+    ]);
+  });
+
+  it("removes it and keeps its amount in the notes", () => {
+    const quote = removeSubtotalRows(buildQuote());
+    expect(quote.lineItems).toHaveLength(12);
+    expect(quote.lineItems.map((i) => i.lineTotal)).not.toContain(125500);
+    expect(quote.notes).toContain("Subtotal of lines 1–10: 125,500");
+    expect(quote.subtotal).toBeNull();
+  });
+
+  it("uses it as the subtotal when it covers every item", () => {
+    const quote = buildQuote();
+    quote.lineItems = quote.lineItems.slice(0, 11);
+    const cleaned = removeSubtotalRows(quote);
+    expect(cleaned.subtotal).toBe(125500);
+    expect(cleaned.lineItems).toHaveLength(10);
+    expect(cleaned.notes).toBe(quote.notes);
+  });
+
+  it("recognises total-like labels", () => {
+    const quote = buildQuote();
+    quote.lineItems[10] = priced("Total", 125500);
+    expect(findSubtotalRows(quote)[0]?.certain).toBe(true);
+  });
+
+  it("only flags a named product that happens to equal the sum", () => {
+    const quote = buildQuote();
+    quote.lineItems[10] = priced("Gaming chair", 125500);
+    expect(findSubtotalRows(quote)[0]?.certain).toBe(false);
+    expect(removeSubtotalRows(quote)).toEqual(quote);
+    const issue = validateQuotation(quote).find(
+      (i) => i.field === "lineItems.10.lineTotal",
+    );
+    expect(issue?.message).toContain("equals the sum of lines 1–10");
+  });
+
+  it("needs at least two rows above it", () => {
+    const quote = sampleQuotation({
+      lineItems: [priced("Cable", 500), priced("", 500)],
+    });
+    expect(findSubtotalRows(quote)).toEqual([]);
+  });
+
+  it("ignores rows with a unit price", () => {
+    const quote = buildQuote();
+    quote.lineItems[10] = {
+      ...priced("", 125500),
+      unitPrice: 125500,
+      quantity: 1,
+    };
+    expect(findSubtotalRows(quote)).toEqual([]);
+  });
+
+  it("leaves ordinary quotes untouched", () => {
+    expect(findSubtotalRows(sampleQuotation())).toEqual([]);
+    expect(removeSubtotalRows(sampleQuotation())).toEqual(sampleQuotation());
+  });
+});
 
 describe("validateQuotation", () => {
   it("accepts a quotation whose arithmetic adds up", () => {

@@ -20,9 +20,8 @@ vi.mock("@google/genai", () => {
 
 process.env.GEMINI_API_KEY = "test-key";
 process.env.GEMINI_MODEL = "fast-model";
-process.env.GEMINI_FALLBACK_MODEL = "accurate-model";
 
-const { extractQuotation, countReadingProblems } = await import("@/lib/gemini");
+const { extractQuotation } = await import("@/lib/gemini");
 const { ApiError } = await import("@google/genai");
 
 const PDF = new TextEncoder().encode("%PDF-1.4");
@@ -30,21 +29,12 @@ const reply = (quote: Quotation) => ({ text: JSON.stringify(quote) });
 const modelsCalled = () =>
   generateContent.mock.calls.map(([request]) => request.model);
 
-/** A misread: one price is wrong, so the total no longer adds up. */
-const misread = () => {
-  const quote = sampleQuotation();
-  quote.lineItems[1] = { ...quote.lineItems[1]!, lineTotal: 1 };
-  return quote;
-};
-
 describe("extractQuotation", () => {
   beforeEach(() => {
     generateContent.mockReset();
-    vi.spyOn(console, "info").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("uses only the fast model when the result adds up", async () => {
+  it("returns the quotation read by the configured model", async () => {
     generateContent.mockResolvedValue(reply(sampleQuotation()));
     expect(await extractQuotation(PDF, "application/pdf")).toEqual(
       sampleQuotation(),
@@ -52,70 +42,85 @@ describe("extractQuotation", () => {
     expect(modelsCalled()).toEqual(["fast-model"]);
   });
 
-  it("re-reads with the accurate model when the numbers don't add up", async () => {
+  it("asks once more when the reply doesn't match the schema", async () => {
     generateContent
-      .mockResolvedValueOnce(reply(misread()))
+      .mockResolvedValueOnce({ text: '{"not": "a quote"}' })
       .mockResolvedValueOnce(reply(sampleQuotation()));
     expect(await extractQuotation(PDF, "application/pdf")).toEqual(
       sampleQuotation(),
     );
-    expect(modelsCalled()).toEqual(["fast-model", "accurate-model"]);
-    expect(generateContent.mock.calls[1]![0].config.thinkingConfig).toEqual({
-      thinkingLevel: "LOW",
-    });
+    expect(generateContent).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the fast result if the accurate one is worse", async () => {
-    const worse = misread();
-    worse.lineItems[2] = { ...worse.lineItems[2]!, lineTotal: 2 };
-    generateContent
-      .mockResolvedValueOnce(reply(misread()))
-      .mockResolvedValueOnce(reply(worse));
-    expect(await extractQuotation(PDF, "application/pdf")).toEqual(misread());
+  it("gives up after two invalid replies", async () => {
+    generateContent.mockResolvedValue({ text: "nonsense" });
+    await expect(
+      extractQuotation(PDF, "application/pdf"),
+    ).rejects.toMatchObject({ kind: "invalid_output" });
   });
 
-  it("keeps the fast result if the accurate model fails", async () => {
-    generateContent
-      .mockResolvedValueOnce(reply(misread()))
-      .mockRejectedValueOnce(new ApiError({ status: 503, message: "test" }));
-    expect(await extractQuotation(PDF, "application/pdf")).toEqual(misread());
+  it.each([
+    [503, "unavailable"],
+    [429, "rate_limited"],
+    [401, "misconfigured"],
+    [400, "rejected_input"],
+  ])("maps Gemini status %i to %s", async (status, kind) => {
+    generateContent.mockRejectedValue(new ApiError({ status, message: "x" }));
+    await expect(
+      extractQuotation(PDF, "application/pdf"),
+    ).rejects.toMatchObject({ kind });
   });
 
-  it("falls back to the accurate model if the fast model fails", async () => {
-    generateContent
-      .mockRejectedValueOnce(new ApiError({ status: 503, message: "test" }))
-      .mockResolvedValueOnce(reply(sampleQuotation()));
-    expect(await extractQuotation(PDF, "application/pdf")).toEqual(
-      sampleQuotation(),
-    );
-  });
-
-  it("does not escalate for documents that aren't quotations", async () => {
-    generateContent.mockResolvedValue(
-      reply(sampleQuotation({ documentType: "other", lineItems: [] })),
-    );
-    await extractQuotation(PDF, "application/pdf");
-    expect(modelsCalled()).toEqual(["fast-model"]);
-  });
-
-  it("reports rate limits instead of escalating into another limit", async () => {
+  it("reports a daily quota with the time until it resets", async () => {
     generateContent.mockRejectedValue(
-      new ApiError({ status: 429, message: "test" }),
+      new ApiError({
+        status: 429,
+        message: JSON.stringify({
+          error: {
+            code: 429,
+            details: [
+              { quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" },
+              { retryDelay: "65407s" },
+            ],
+          },
+        }),
+      }),
     );
     await expect(
       extractQuotation(PDF, "application/pdf"),
-    ).rejects.toMatchObject({ kind: "rate_limited" });
-  });
-});
-
-describe("countReadingProblems", () => {
-  it("ignores information the document simply doesn't have", () => {
-    const quote = sampleQuotation({ date: null, reference: null });
-    quote.supplier.name = null;
-    expect(countReadingProblems(quote)).toBe(0);
+    ).rejects.toMatchObject({
+      kind: "rate_limited",
+      daily: true,
+      retryAfterSeconds: 65407,
+    });
   });
 
-  it("counts arithmetic that doesn't add up", () => {
-    expect(countReadingProblems(misread())).toBeGreaterThan(0);
+  it("drops printed rows that were left empty", async () => {
+    const withBlankRows = sampleQuotation();
+    withBlankRows.lineItems.push(
+      {
+        sku: "LED",
+        description: "",
+        details: null,
+        quantity: null,
+        unit: null,
+        unitPrice: null,
+        lineTotal: null,
+      },
+      {
+        sku: null,
+        description: "  ",
+        details: null,
+        quantity: null,
+        unit: null,
+        unitPrice: null,
+        lineTotal: null,
+      },
+    );
+    generateContent.mockResolvedValue(reply(withBlankRows));
+    expect(await extractQuotation(PDF, "application/pdf")).toEqual(
+      sampleQuotation(),
+    );
+    expect(modelsCalled()).toEqual(["fast-model"]);
   });
 });
