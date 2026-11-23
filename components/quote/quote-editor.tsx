@@ -138,7 +138,7 @@ export function QuoteEditor({ quote, issues, onChange }: QuoteEditorProps) {
             {(props) => (
               <Input
                 {...props}
-                placeholder="PKR"
+                placeholder="e.g. PKR"
                 maxLength={3}
                 className={cn(props.className, "uppercase")}
                 value={quote.currency ?? ""}

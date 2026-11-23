@@ -53,7 +53,9 @@ export const QuotationSchema = z.object({
   tax: amount("Total tax amount (GST, VAT, sales tax)"),
   shipping: amount("Shipping, delivery or freight charge"),
   total: amount("Grand total as printed"),
-  notes: text("Payment terms, validity or other notes, briefly"),
+  notes: text(
+    "Payment terms, validity, delivery or other conditions, briefly. Not greetings or sign-offs",
+  ),
 });
 
 export type LineItem = z.infer<typeof LineItemSchema>;

@@ -33,6 +33,93 @@ describe("validateQuotation", () => {
     expect(issues[0]?.message).toContain("73,628");
   });
 
+  describe("subtotal layouts", () => {
+    // Real-world layout: Freight is added before "Total amount", then GST on top.
+    // Lines 11,081 + freight 4,500 = 15,581; + SGST 1,402 + CGST 1,402 = 18,385.
+    const freightBeforeSubtotal = () =>
+      sampleQuotation({
+        currency: "INR",
+        lineItems: [
+          {
+            description: "Item No. 1",
+            quantity: 45,
+            unit: null,
+            unitPrice: 23,
+            lineTotal: 1035,
+          },
+          {
+            description: "Item No. 2",
+            quantity: 67,
+            unit: null,
+            unitPrice: 45,
+            lineTotal: 3015,
+          },
+          {
+            description: "Item No. 3",
+            quantity: 89,
+            unit: null,
+            unitPrice: 67,
+            lineTotal: 5963,
+          },
+          {
+            description: "Item No. 4",
+            quantity: 12,
+            unit: null,
+            unitPrice: 89,
+            lineTotal: 1068,
+          },
+        ],
+        subtotal: 15581,
+        shipping: 4500,
+        tax: 2804,
+        discount: null,
+        total: 18385,
+      });
+
+    it("accepts a subtotal that already includes shipping", () => {
+      expect(validateQuotation(freightBeforeSubtotal())).toEqual([]);
+    });
+
+    it("accepts a subtotal that already includes the discount", () => {
+      expect(validateQuotation(sampleQuotation({ subtotal: 72128 }))).toEqual(
+        [],
+      );
+    });
+
+    it("accepts the layouts when line totals are unknown", () => {
+      const quote = freightBeforeSubtotal();
+      quote.lineItems[0] = {
+        ...quote.lineItems[0]!,
+        unitPrice: null,
+        lineTotal: null,
+      };
+      expect(fields(validateQuotation(quote))).not.toContain("total");
+    });
+
+    it("still flags a total that matches no layout when line totals are unknown", () => {
+      const quote = freightBeforeSubtotal();
+      quote.lineItems[0] = {
+        ...quote.lineItems[0]!,
+        unitPrice: null,
+        lineTotal: null,
+      };
+      quote.total = 19000;
+      expect(fields(validateQuotation(quote))).toContain("total");
+    });
+
+    it("still catches a supplier's wrong subtotal", () => {
+      const issues = validateQuotation(freightBeforeSubtotal());
+      expect(issues).toEqual([]);
+      const wrong = validateQuotation({
+        ...freightBeforeSubtotal(),
+        subtotal: 15761,
+        total: 18565,
+      });
+      expect(fields(wrong)).toEqual(["subtotal", "total"]);
+      expect(wrong[0]?.message).toContain("Line items add up to 11,081");
+    });
+  });
+
   it("tolerates small rounding differences", () => {
     expect(validateQuotation(sampleQuotation({ total: 73628.6 }))).toEqual([]);
   });

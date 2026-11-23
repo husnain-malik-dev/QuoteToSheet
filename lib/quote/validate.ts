@@ -31,9 +31,17 @@ export function effectiveLineTotal(item: LineItem): number | null {
 export type Totals = {
   /** Sum of line totals, or null if any line total is unknown. */
   linesSum: number | null;
-  /** What the grand total should be, based on the subtotal and charges. */
+  /** What the grand total should be: line items plus charges and tax, minus discount. */
   expectedTotal: number | null;
 };
+
+function charges(quote: Quotation) {
+  return {
+    shipping: quote.shipping ?? 0,
+    tax: quote.tax ?? 0,
+    discount: Math.abs(quote.discount ?? 0),
+  };
+}
 
 export function computeTotals(quote: Quotation): Totals {
   const lineTotals = quote.lineItems.map(effectiveLineTotal);
@@ -41,19 +49,42 @@ export function computeTotals(quote: Quotation): Totals {
     ? round2(lineTotals.reduce((sum, t) => sum + t, 0))
     : null;
 
-  const base = quote.subtotal ?? linesSum;
+  const { shipping, tax, discount } = charges(quote);
+  const base = linesSum ?? quote.subtotal;
   const expectedTotal =
-    base === null
-      ? null
-      : round2(
-          base +
-            (quote.shipping ?? 0) +
-            (quote.tax ?? 0) -
-            Math.abs(quote.discount ?? 0),
-        );
+    base === null ? null : round2(base + shipping + tax - discount);
 
   return { linesSum, expectedTotal };
 }
+
+/**
+ * Documents differ in what their "subtotal" covers: some print it before
+ * shipping and discount, others after (e.g. "Freight" above "Total amount").
+ * Returns every value the subtotal could legitimately have.
+ */
+function acceptableSubtotals(quote: Quotation, linesSum: number): number[] {
+  const { shipping, discount } = charges(quote);
+  return [
+    linesSum,
+    linesSum + shipping,
+    linesSum - discount,
+    linesSum + shipping - discount,
+  ].map(round2);
+}
+
+/** Acceptable grand totals when line items can't be summed, based on the subtotal alone. */
+function acceptableTotalsFromSubtotal(subtotal: number, quote: Quotation) {
+  const { shipping, tax, discount } = charges(quote);
+  return [
+    subtotal + shipping + tax - discount, // subtotal excludes charges
+    subtotal + tax, // subtotal already includes shipping and discount
+    subtotal + shipping + tax, // subtotal already includes discount
+    subtotal + tax - discount, // subtotal already includes shipping
+  ].map(round2);
+}
+
+const matchesAny = (value: number, candidates: number[]) =>
+  candidates.some((candidate) => !differs(candidate, value));
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -124,7 +155,7 @@ export function validateQuotation(quote: Quotation): Issue[] {
   if (
     quote.subtotal !== null &&
     linesSum !== null &&
-    differs(linesSum, quote.subtotal)
+    !matchesAny(quote.subtotal, acceptableSubtotals(quote, linesSum))
   )
     issues.push({
       field: "subtotal",
@@ -133,10 +164,23 @@ export function validateQuotation(quote: Quotation): Issue[] {
 
   if (quote.total === null) {
     issues.push({ field: "total", message: "Grand total is missing." });
-  } else if (expectedTotal !== null && differs(expectedTotal, quote.total)) {
+  } else if (linesSum !== null && expectedTotal !== null) {
+    // Line items are the most reliable base: independent of subtotal layout.
+    if (differs(expectedTotal, quote.total))
+      issues.push({
+        field: "total",
+        message: `Line items, charges and tax add up to ${fmt(expectedTotal)}, but the total is ${fmt(quote.total)}.`,
+      });
+  } else if (
+    quote.subtotal !== null &&
+    !matchesAny(
+      quote.total,
+      acceptableTotalsFromSubtotal(quote.subtotal, quote),
+    )
+  ) {
     issues.push({
       field: "total",
-      message: `Subtotal and charges add up to ${fmt(expectedTotal)}, but the total is ${fmt(quote.total)}.`,
+      message: `The subtotal, charges and tax don't add up to the total of ${fmt(quote.total)}.`,
     });
   }
 

@@ -16,7 +16,8 @@ Rules:
 - If a value is not printed or cannot be read with confidence, return null. Never guess, and never calculate a value that is not printed.
 - One entry in lineItems per product row, in the order printed. Skip subtotal, tax and shipping rows.
 - Dates as YYYY-MM-DD. For ambiguous dates like 05/06/2026, assume day/month/year unless the document is clearly from the United States.
-- Currency as an ISO 4217 code. "Rs." or "Rs" on a Pakistani document is PKR.
+- Currency as an ISO 4217 code. If no symbol is printed, infer it from the country of the addresses, phone codes and tax IDs (Pakistan: NTN, STRN, +92 → PKR; India: GSTIN, PAN, +91 → INR). "Rs" alone is ambiguous: decide by country. Use null only if the country cannot be determined.
+- Shipping includes freight, delivery and cartage charges. Tax is the sum of all tax lines (e.g. SGST + CGST, GST, VAT).
 - Discount as a positive amount.
 - If the file is not a quotation, invoice, receipt or price list, set documentType to "other" and return an empty lineItems list.`;
 
